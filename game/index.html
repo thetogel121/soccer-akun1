@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DERBY DAY — a five-a-side soccer match</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0b2e1a; height: 100%; overflow: hidden; }
+  #stage { display: flex; align-items: center; justify-content: center; height: 100vh; }
+  canvas { width: min(100vw, 177.78vh); height: auto; display: block; background: #177245; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="pitch" width="1280" height="720" aria-label="DERBY DAY soccer game"></canvas>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
