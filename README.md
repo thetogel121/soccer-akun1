@@ -1,25 +1,55 @@
-# DERBY DAY
+# Golden Hour Derby — 2.5D Magnus Curve Soccer
 
-[![make.fun](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+[![Golden Hour Derby on make.fun](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounties/best-soccer-game-20261207-1600)
+[![Rank](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/rank.svg)](https://make.fun/bounties/best-soccer-game-20261207-1600)
+[![Reward](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/reward.svg)](https://make.fun/bounties/best-soccer-game-20261207-1600)
 
-A complete five-a-side soccer game in the browser: Derby Rovers v City Athletic
-under the floodlights, the whole pitch in one broadcast-style pseudo-3D view.
+A 7-a-side arcade soccer derby at golden hour: Solmar Rovers host Luna City
+in the floodlit Curva Bowl, rendered as a 2.5D perspective stadium with the
+whole pitch, both goals and all fourteen players on one screen.
 
-- Passing triangles build **momentum**; spend it on a defence-splitting through ball.
-- Spring the **pressing trap** (Space) — two red shirts hunt the carrier, but it
-  drains team stamina, so a failed press leaves grass behind you.
-- Hold **L** to charge a shot that rises toward the top corner; the keeper dives,
-  the post can save him, and the crowd erupts when the ball crosses the line.
-- Sprinting drains the active player's stamina; formations switch with 1/2/3.
-- A 90-minute clock, scorebug, commentary ticker, goal celebrations with confetti,
-  full-time screen with stats, and a rematch on R.
+## Features
 
-Controls: WASD/arrows move · Shift sprint · J or left-click pass · K through ball ·
-hold L or right-click to shoot · Space press · Q switch player · 1/2/3 formation ·
-P pause · R restart · Enter kick off. Mouse aims passes and shots.
+- **Magnus curve physics** — hold L to charge, release to bend a rising shot
+  around the keeper; the golden trail draws the curve of every strike.
+- **Billowing nets** — big 3D goal boxes whose nets bulge and ripple when
+  the ball ripples them, with confetti, a roaring crowd and a GOAL banner.
+- **Live shot map + momentum bar** — every attempt is plotted on the mini
+  pitch in the broadcast HUD next to the big scoreboard and clock.
+- **Passing that travels, through balls into space** — completed passes build
+  momentum, and momentum makes the next through ball sharper.
+- **Pressing trap** — hold Space to send two hunters at the carrier; it wins
+  the ball high but drains stamina, so press in bursts.
+- **Stamina, sprinting, switching** — Shift sprints, Q switches player, the
+  controlled player's stamina bar sits above his head.
+- **Real match flow** — three-minute matches, a running clock, kick-offs
+  after goals, throw-ins, goal-kicks, post bounces, diving keepers,
+  full-time stats and a rematch.
+- **Synthesised WebAudio** — boot thumps, post pings, whistles and crowd
+  roars, with zero audio files and zero network requests.
 
-Play locally: `node serve.ts` then open the printed URL. Build the entry output
-with `MAKEFUN_OUTPUT_DIR=out node main.ts`. No network, no dependencies — every
-asset is drawn or synthesised in code (WebAudio crowd, kicks and whistles).
+## Controls
+
+| Input | Action |
+| --- | --- |
+| WASD / arrow keys | Move |
+| Shift | Sprint (drains stamina) |
+| J or mouse click | Pass (mouse aims) |
+| K | Through ball |
+| Hold L, release | Charge and bend a Magnus curve shot |
+| Space | Pressing trap / tackle |
+| Q | Switch player |
+| P | Pause |
+| R | Restart |
+| Enter | Kick off / rematch |
+
+## Structure
+
+The game lives in `game/` as readable ES modules, one job per file:
+`config.js` (pitch, teams, formation), `world.js` (match state),
+`input.js`, `players.js` (locomotion and stamina), `ball.js` (Magnus
+physics, posts, goals), `passing.js`, `shooting.js`, `pressing.js`,
+`ai.js` (shape, counter-attack, diving keepers), `crowd.js`,
+`render.js` (2.5D stadium), `hud.js` (scoreboard, shot map, ticker),
+`audio.js`, `shots.js` (deterministic screenshot staging) and `main.js`
+(match loop). No libraries, no network, all art drawn in code.
