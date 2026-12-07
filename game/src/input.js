@@ -1,40 +1,56 @@
-// Keyboard and mouse input for DERBY DAY, sampled once per animation frame.
-export const input = {
-  keys: new Set(), pressed: new Set(), mouseX: 640, mouseY: 360, mouseDown: false,
-  rightDown: false, aimActive: false,
-};
+// Keyboard and mouse input. Movement is WASD/arrows, Shift sprints,
+// J passes, K threads a through ball, L charges a curving shot,
+// Space calls the press, Q switches player, P pauses, R restarts.
+// The mouse aims passes and shots; clicking passes toward the cursor.
+
+import { VIEW_W, VIEW_H } from "./config.js";
+
+export const keys = new Set();
+export const pressed = new Set();   // edge-triggered, cleared each frame
+export const mouse = { x: VIEW_W * 0.7, y: VIEW_H * 0.5, down: false, clicked: false };
+
+const GAME_KEYS = new Set([
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space",
+  "KeyW", "KeyA", "KeyS", "KeyD", "KeyJ", "KeyK", "KeyL", "KeyQ",
+  "KeyP", "KeyR", "Enter", "ShiftLeft", "ShiftRight",
+]);
+
 export function installInput(canvas) {
-  window.addEventListener('keydown', (event) => {
-    const key = event.key.toLowerCase();
-    if (!input.keys.has(key)) input.pressed.add(key);
-    input.keys.add(key);
-    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
+  window.addEventListener("keydown", (event) => {
+    if (GAME_KEYS.has(event.code)) event.preventDefault();
+    if (!keys.has(event.code)) pressed.add(event.code);
+    keys.add(event.code);
   });
-  window.addEventListener('keyup', (event) => input.keys.delete(event.key.toLowerCase()));
-  canvas.addEventListener('mousemove', (event) => {
+  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("blur", () => keys.clear());
+
+  canvas.addEventListener("mousemove", (event) => {
     const rect = canvas.getBoundingClientRect();
-    input.mouseX = (event.clientX - rect.left) * (canvas.width / rect.width);
-    input.mouseY = (event.clientY - rect.top) * (canvas.height / rect.height);
-    input.aimActive = true;
+    mouse.x = ((event.clientX - rect.left) / rect.width) * VIEW_W;
+    mouse.y = ((event.clientY - rect.top) / rect.height) * VIEW_H;
   });
-  canvas.addEventListener('mousedown', (event) => {
-    if (event.button === 0) { input.mouseDown = true; input.pressed.add('mouse-pass'); }
-    if (event.button === 2) { input.rightDown = true; input.pressed.add('mouse-shoot'); }
-  });
-  window.addEventListener('mouseup', (event) => {
-    if (event.button === 0) input.mouseDown = false;
-    if (event.button === 2) { input.rightDown = false; input.pressed.add('mouse-shoot-release'); }
-  });
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  canvas.addEventListener("mousedown", () => { mouse.down = true; mouse.clicked = true; });
+  window.addEventListener("mouseup", () => { mouse.down = false; });
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 }
+
 export function moveVector() {
-  let x = 0, y = 0;
-  if (input.keys.has('a') || input.keys.has('arrowleft')) x -= 1;
-  if (input.keys.has('d') || input.keys.has('arrowright')) x += 1;
-  if (input.keys.has('w') || input.keys.has('arrowup')) y -= 1;
-  if (input.keys.has('s') || input.keys.has('arrowdown')) y += 1;
-  const len = Math.hypot(x, y) || 1;
-  return { x: x / len, y: y / len, active: x !== 0 || y !== 0 };
+  let x = 0;
+  let y = 0;
+  if (keys.has("KeyA") || keys.has("ArrowLeft")) x -= 1;
+  if (keys.has("KeyD") || keys.has("ArrowRight")) x += 1;
+  if (keys.has("KeyW") || keys.has("ArrowUp")) y -= 1;
+  if (keys.has("KeyS") || keys.has("ArrowDown")) y += 1;
+  const len = Math.hypot(x, y);
+  if (len > 0) { x /= len; y /= len; }
+  return { x, y };
 }
-export function wasPressed(key) { return input.pressed.has(key); }
-export function endInputFrame() { input.pressed.clear(); }
+
+export function sprintHeld() {
+  return keys.has("ShiftLeft") || keys.has("ShiftRight");
+}
+
+export function endFrameInput() {
+  pressed.clear();
+  mouse.clicked = false;
+}

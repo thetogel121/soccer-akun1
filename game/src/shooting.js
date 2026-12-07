@@ -1,27 +1,43 @@
-// Shooting: a charged strike that rises toward the corner, shadow and all.
-import { PITCH } from './config.js';
-import { launchBall } from './passing.js';
-import { setTicker } from './world.js';
+// Shooting: hold to charge power, release to strike a rising shot that
+// bends with Magnus curve toward the far corner. The keeper reads the
+// flight and dives; placement and curve beat raw power.
 
-export function chargeShot(world, dt) {
-  world.shotCharge = Math.min(1, world.shotCharge + dt * 1.5);
+import { PITCH_W, PITCH_H, GOAL_HALF, SHOT_SPEED, MAGNUS_BEND, clamp, angleTo } from "./config.js";
+import { W, say, cue } from "./world.js";
+import { strikeBall } from "./ball.js";
+
+export function chargeShot(dt) {
+  W.shotCharge = clamp(W.shotCharge + dt * 1.35, 0, 1);
 }
 
-export function releaseShot(world, shooter, aimY) {
-  const goalX = shooter.team === 0 ? PITCH.length + 1 : -1;
-  const centre = PITCH.width / 2;
-  const cornerOffset = (aimY < centre ? -1 : 1) * (3.4 + world.shotCharge * 2.1);
-  const targetY = centre + cornerOffset;
-  const power = 30 + world.shotCharge * 22;
-  const lift = 3.5 + world.shotCharge * 7.5; // the shot visibly rises off the turf
-  launchBall(world, shooter, goalX, targetY, power, lift);
-  world.stats.shots[shooter.team]++;
-  world.shotCharge = 0;
-  setTicker(world, shooter.team === 0
-    ? 'HE HITS IT! Rising toward the top corner — the crowd is on its feet!'
-    : 'City let fly! It is climbing toward the far corner!');
-  // The defending keeper reads the shot and dives across his goal.
-  const keeper = world.players[(1 - shooter.team) * 5];
-  keeper.diveTimer = 0.7;
-  keeper.y += Math.sign(targetY - keeper.y) * Math.min(4.6, Math.abs(targetY - keeper.y) * 0.8);
+export function releaseShot(shooter, aimY) {
+  const dir = shooter.team === 0 ? 1 : -1;
+  const goalX = shooter.team === 0 ? PITCH_W : 0;
+  const centreY = PITCH_H / 2;
+  // Aim at the far corner from the shooter, bent back in by the curve.
+  const corner = aimY !== undefined
+    ? clamp(aimY, centreY - GOAL_HALF + 14, centreY + GOAL_HALF - 14)
+    : centreY + (shooter.y < centreY ? GOAL_HALF - 22 : -GOAL_HALF + 22);
+  const power = 0.45 + W.shotCharge * 0.75;
+  const angle = angleTo(shooter.x, shooter.y, goalX + dir * 30, corner);
+  const spin = (corner < centreY ? 1 : -1) * MAGNUS_BEND * (0.55 + W.shotCharge * 0.7) * dir;
+  shooter.kickAnim = 1;
+  W.ball.shotBy = shooter.team;
+  W.ball.passTarget = null;
+  W.lastTouchTeam = shooter.team;
+  W.stats.shots[shooter.team] += 1;
+  W.shotMap.push({ x: shooter.x, y: shooter.y, team: shooter.team, goal: false });
+  strikeBall(W.ball.x, W.ball.y, angle, SHOT_SPEED * power, 150 + W.shotCharge * 190, spin);
+  W.shotCharge = 0;
+  cue("shot");
+  say(shooter.team === 0
+    ? "He bends it with the outside of the boot — curving, rising…"
+    : "Luna City let fly from distance!");
+  W.crowdExcitement = Math.min(1, W.crowdExcitement + 0.3);
+}
+
+// AI shooters fire without charging when the angle opens up.
+export function aiShoot(shooter) {
+  W.shotCharge = 0.55 + Math.random() * 0.35;
+  releaseShot(shooter);
 }

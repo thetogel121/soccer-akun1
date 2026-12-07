@@ -1,134 +1,153 @@
-// DERBY DAY entry point: game loop, human control and match state machine.
-import { MATCH_SECONDS, PITCH, clamp } from './config.js';
-import { endInputFrame, input, installInput, moveVector, wasPressed } from './input.js';
-import { createWorld, giveBall, resetKickoff, setTicker } from './world.js';
-import { updateBall, afterGoalKickoff } from './ball.js';
-import { movePlayerBy, sprintSpeed, updateStamina } from './players.js';
-import { playPass } from './passing.js';
-import { chargeShot, releaseShot } from './shooting.js';
-import { callPress, updatePressing } from './pressing.js';
-import { updateTeamAI } from './ai.js';
-import { updateCrowd } from './crowd.js';
-import { renderScene, project } from './render.js';
-import { renderHud } from './hud.js';
-import { stageShot } from './shots.js';
-import { playWhistle, unlockAudio } from './audio.js';
+// Golden Hour Derby — match loop and state machine.
+// Menu -> kick-off -> open play (pass, through ball, Magnus curve shots,
+// pressing traps, stamina) -> goal celebration -> kick-off again, until
+// the clock runs out and full time brings the rematch offer.
 
-const canvas = document.getElementById('pitch');
-const ctx = canvas.getContext('2d');
+import { MATCH_SECONDS, clamp, angleTo } from "./config.js";
+import { W, resetMatch, resetTeams, nearestSolmarToBall, say } from "./world.js";
+import { installInput, keys, pressed, mouse, moveVector, sprintHeld, endFrameInput } from "./input.js";
+import { driveControlled, dribbleBall } from "./players.js";
+import { updateBall, tryCollectBall } from "./ball.js";
+import { playPass, playThroughBall } from "./passing.js";
+import { chargeShot, releaseShot } from "./shooting.js";
+import { updatePressing, attemptTackle } from "./pressing.js";
+import { updateTeamAI } from "./ai.js";
+import { updateConfetti, spawnConfetti } from "./crowd.js";
+import { renderScene, unproject } from "./render.js";
+import { drawHud } from "./hud.js";
+import { playCue, unlockAudio } from "./audio.js";
+import { stageShot } from "./shots.js";
+
+const canvas = document.getElementById("pitch");
+const ctx = canvas.getContext("2d");
 installInput(canvas);
-const world = createWorld();
-const shotName = new URLSearchParams(location.search).get('shot');
-if (shotName) stageShot(world, shotName);
-window.DERBY_DAY_STATE = world; // handy for playtesting, harmless in play
 
-function aimPoint(player) {
-  if (!input.aimActive) return { x: player.x + player.facing * 24, y: player.y };
-  // Invert the perspective projection approximately for mouse aiming.
-  const t = clamp((input.mouseY - 168) / 480, 0, 1);
-  const left = 168 + (46 - 168) * t, right = 1112 + (1234 - 1112) * t;
-  return {
-    x: clamp(((input.mouseX - left) / (right - left)) * PITCH.length, 0, PITCH.length),
-    y: clamp(t * PITCH.width, 0, PITCH.width),
-  };
+const shotParam = new URLSearchParams(window.location.search).get("shot");
+const staged = stageShot(shotParam);
+if (!staged) {
+  resetMatch();
+  W.phase = "menu";
+  W.score = [2, 1];
+  W.clockMinute = 84.2;
+  say("Golden hour at the Curva Bowl — press ENTER for kick-off.");
 }
 
-function switchActivePlayer() {
-  let best = world.activeIndex, bestDist = Infinity;
-  for (const player of world.players) {
-    if (player.team !== 0 || player.role === 'GK') continue;
-    const d = Math.hypot(player.x - world.ball.x, player.y - world.ball.y);
-    if (d < bestDist) { bestDist = d; best = player.slot; }
-  }
-  world.activeIndex = best;
+function aimAngle(fromPlayer) {
+  const aim = unproject(mouse.x, mouse.y);
+  W.aimX = aim.x;
+  W.aimY = aim.y;
+  const usingMouse = Math.hypot(aim.x - fromPlayer.x, aim.y - fromPlayer.y) > 60;
+  if (usingMouse) return angleTo(fromPlayer.x, fromPlayer.y, aim.x, aim.y);
+  return Math.atan2(fromPlayer.faceY, fromPlayer.faceX);
 }
 
-function updateHuman(dt) {
-  const player = world.players[world.activeIndex];
-  const move = moveVector();
-  const sprinting = (input.keys.has('shift')) && player.stamina > 0.16;
-  const speed = sprintSpeed(player, sprinting ? 19 : 13.5);
-  if (move.active) movePlayerBy(player, move.x, move.y, speed, dt);
-  else { player.vx = 0; player.vy = 0; }
+function switchPlayer() {
+  const candidates = W.players
+    .filter((p) => p.team === 0 && p.role !== "keeper" && p !== W.controlled)
+    .sort((a, b) => Math.hypot(a.x - W.ball.x, a.y - W.ball.y)
+      - Math.hypot(b.x - W.ball.x, b.y - W.ball.y));
+  if (candidates[0]) W.controlled = candidates[0];
+}
 
-  const aim = aimPoint(player);
-  if (player.hasBall) {
-    if (wasPressed('j') || wasPressed('mouse-pass')) playPass(world, player, aim.x, aim.y, false);
-    else if (wasPressed('k')) playPass(world, player, aim.x, aim.y, true);
-    if (input.keys.has('l') || input.rightDown) chargeShot(world, dt);
-    if ((wasPressed('l-release') || wasPressed('mouse-shoot-release')) && world.shotCharge > 0) {
-      releaseShot(world, player, aim.y);
+function handlePlayInput(dt) {
+  const controlled = W.controlled;
+  if (!controlled) return;
+  const weOwn = W.owner && W.owner.team === 0;
+  if (pressed.has("KeyQ")) switchPlayer();
+  W.pressHeld = keys.has("Space") && !weOwn;
+
+  if (weOwn && W.owner === controlled) {
+    if (pressed.has("KeyJ") || mouse.clicked) playPass(controlled, aimAngle(controlled));
+    else if (pressed.has("KeyK")) playThroughBall(controlled, aimAngle(controlled));
+    else if (keys.has("KeyL")) chargeShot(dt);
+    else if (W.shotCharge > 0.04) {
+      const aim = unproject(mouse.x, mouse.y);
+      releaseShot(controlled, aim.y);
+    }
+  } else {
+    W.shotCharge = 0;
+    if (pressed.has("KeyJ") || pressed.has("Space")) attemptTackle();
+    if (!W.owner && W.ball.shotBy === -1) {
+      const nearest = nearestSolmarToBall();
+      if (nearest && pressed.has("KeyQ")) W.controlled = nearest;
     }
   }
-  if (wasPressed(' ')) callPress(world);
-  if (wasPressed('q')) switchActivePlayer();
-  if (wasPressed('1')) { world.formation = 'attacking'; setTicker(world, 'Rovers push on — attacking formation!'); }
-  if (wasPressed('2')) { world.formation = 'balanced'; setTicker(world, 'Balanced shape restored.'); }
-  if (wasPressed('3')) { world.formation = 'defensive'; setTicker(world, 'Rovers sit in a compact defensive block.'); }
 }
 
-let lWasDown = false;
-function trackShotRelease() {
-  const lDown = input.keys.has('l');
-  if (lWasDown && !lDown) input.pressed.add('l-release');
-  lWasDown = lDown;
-}
+function updateMatch(dt) {
+  W.time += dt;
+  W.clockMinute = clamp((W.time / MATCH_SECONDS) * 90, 0, 90);
+  if (W.owner) W.stats.possession[W.owner.team] += dt;
+  W.momentum = clamp(W.momentum + (W.owner && W.owner.team === 0 ? dt * 0.008 : -dt * 0.008), 0.05, 0.95);
 
-function startMatch() {
-  world.score = [0, 0]; world.matchClock = 0; world.scorers = [];
-  world.stats = { shots: [0, 0], passes: [0, 0], possession: [0, 0], saves: [0, 0] };
-  world.momentum = 0.35; world.teamStamina = 1; world.confetti = [];
-  resetKickoff(world, 0);
-  world.phase = 'play';
-  setTicker(world, 'Kick-off! Rovers in red attack the City goal — build the triangle!');
-  playWhistle(1);
+  handlePlayInput(dt);
+  driveControlled(dt, moveVector(), sprintHeld());
+  updatePressing(dt);
+  updateTeamAI(dt);
+  if (W.owner) dribbleBall(dt);
+  const goalScored = updateBall(dt);
+  if (!goalScored) tryCollectBall();
+  if (goalScored) spawnConfetti();
+  updateConfetti(dt);
+
+  if (W.clockMinute >= 90) {
+    W.phase = "fulltime";
+    W.pressHeld = false;
+    say("Full time at the Curva Bowl — what a derby that was!");
+    playCue("whistle");
+    spawnConfetti();
+  }
 }
 
 function update(dt) {
-  world.time += dt;
-  trackShotRelease();
-  if (wasPressed('enter') && world.phase === 'menu') { unlockAudio(); startMatch(); }
-  if (wasPressed('r') && world.phase !== 'menu') { unlockAudio(); startMatch(); }
-  if (wasPressed('p') && (world.phase === 'play' || world.phase === 'paused')) {
-    world.phase = world.phase === 'play' ? 'paused' : 'play';
-  }
-  if (world.phase === 'play' || world.phase === 'goal') {
-    if (world.phase === 'play') {
-      world.matchClock += dt;
-      if (world.ball.owner) world.stats.possession[world.ball.owner.team] += dt;
-      world.momentum = clamp(world.momentum - dt * 0.012, 0.08, 1);
-      updateHuman(dt);
-      updateTeamAI(world, dt);
-      updatePressing(world, dt);
-      if (world.matchClock >= MATCH_SECONDS) {
-        world.phase = 'end';
-        setTicker(world, 'Full time! Press R for a rematch.');
-        playWhistle(3);
-      }
-    } else {
-      world.bannerTimer -= dt;
-      if (world.bannerTimer <= 0) {
-        world.banner = '';
-        if (world.matchClock >= MATCH_SECONDS) world.phase = 'end';
-        else afterGoalKickoff(world);
-      }
+  if (pressed.has("Enter") || pressed.has("KeyR")) {
+    unlockAudio();
+    if (W.phase === "menu" || W.phase === "fulltime" || pressed.has("KeyR")) {
+      resetMatch();
+      playCue("whistle");
+      endFrameInput();
+      return;
     }
-    updateBall(world, dt);
-    updateStamina(world, dt);
   }
-  updateCrowd(world, dt);
-  endInputFrame();
+  if (pressed.has("KeyP")) {
+    if (W.phase === "play") W.phase = "paused";
+    else if (W.phase === "paused") W.phase = "play";
+  }
+  if (mouse.clicked || pressed.size) unlockAudio();
+
+  if (W.phase === "play") {
+    updateMatch(dt);
+  } else if (W.phase === "goal") {
+    W.phaseTimer -= dt;
+    updateConfetti(dt);
+    if (W.ball.x > 0) {
+      W.ball.x += W.ball.vx * dt * 0.25;
+      W.ball.z = Math.max(0, W.ball.z - dt * 26);
+    }
+    if (W.phaseTimer <= 0 && !staged) {
+      const conceding = W.lastTouchTeam === 0 ? 1 : 0;
+      resetTeams(conceding);
+      W.phase = "play";
+      say("Back to the centre spot — the derby rolls on.");
+      playCue("whistle");
+    }
+  } else {
+    updateConfetti(dt);
+    // Idle sway behind the menu so the stadium feels alive.
+    for (const player of W.players) player.runPhase += dt * 2;
+  }
+  while (W.events.length) playCue(W.events.shift());
+  endFrameInput();
 }
 
 let lastTimestamp = performance.now();
 function frame(timestamp) {
-  const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+  const dt = clamp((timestamp - lastTimestamp) / 1000, 0, 0.05);
   lastTimestamp = timestamp;
-  if (!shotName) update(dt);
-  else { world.time += dt; updateCrowd(world, dt); }
-  renderScene(ctx, world);
-  renderHud(ctx, world);
+  if (!staged) update(dt);
+  else updateConfetti(0.016);
+  renderScene(ctx, timestamp / 1000);
+  drawHud(ctx);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-void giveBall; void project;

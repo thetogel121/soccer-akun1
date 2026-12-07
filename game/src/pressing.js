@@ -1,35 +1,57 @@
-// Pressing trap: two Rovers hunt the ball carrier, at a team-stamina cost.
-import { distance } from './config.js';
-import { movePlayerToward, sprintSpeed } from './players.js';
-import { giveBall, setTicker } from './world.js';
+// Pressing: holding Space sends the two nearest Solmar players hunting
+// the ball carrier while the rest squeeze up. It wins the ball high, but
+// drains team stamina — press in bursts or get played through.
 
-export function callPress(world) {
-  if (world.teamStamina < 0.18) {
-    setTicker(world, 'Too tired to press — the Rovers need a breather first.');
-    return;
-  }
-  world.pressingTimer = 2.6;
-  world.teamStamina = Math.max(0, world.teamStamina - 0.22);
-  setTicker(world, 'PRESSING TRAP! Two red shirts swarm the ball carrier!');
-}
+import { PRESS_RADIUS, clamp } from "./config.js";
+import { W, say, cue } from "./world.js";
+import { movePlayerToward } from "./players.js";
 
-export function updatePressing(world, dt) {
-  if (world.pressingTimer <= 0) return;
-  world.pressingTimer -= dt;
-  const carrier = world.ball.owner;
-  if (!carrier || carrier.team === 0) return;
-  const hunters = world.players
-    .filter((p) => p.team === 0 && p.role !== 'GK' && p.slot !== world.activeIndex)
-    .sort((a, b) => distance(a.x, a.y, carrier.x, carrier.y) - distance(b.x, b.y, carrier.x, carrier.y))
+export function updatePressing(dt) {
+  if (!W.pressHeld || !W.owner || W.owner.team === 0) return false;
+  const carrier = W.owner;
+  const hunters = W.players
+    .filter((p) => p.team === 0 && p.role !== "keeper" && p !== W.controlled)
+    .sort((a, b) => Math.hypot(a.x - carrier.x, a.y - carrier.y)
+      - Math.hypot(b.x - carrier.x, b.y - carrier.y))
     .slice(0, 2);
-  hunters.forEach((hunter, index) => {
-    const angle = index === 0 ? 0.7 : -0.7;
-    movePlayerToward(hunter, carrier.x + Math.cos(angle) * 1.6, carrier.y + Math.sin(angle) * 2.2,
-      sprintSpeed(hunter, 17), dt);
-    if (distance(hunter.x, hunter.y, carrier.x, carrier.y) < 1.7 && Math.random() < dt * 2.4) {
-      giveBall(world, hunter);
-      world.momentum = Math.min(1, world.momentum + 0.18);
-      setTicker(world, 'Won it back! The press pays off — Rovers counter at pace!');
+  let anyInRange = false;
+  hunters.forEach((hunter, i) => {
+    const d = Math.hypot(hunter.x - carrier.x, hunter.y - carrier.y);
+    if (d < PRESS_RADIUS) anyInRange = true;
+    // First hunter attacks the ball, second cuts the escape lane.
+    const tx = i === 0 ? carrier.x : carrier.x - 70;
+    const ty = i === 0 ? carrier.y : carrier.y + (carrier.y < 270 ? 80 : -80);
+    movePlayerToward(hunter, tx, ty, dt, 1.14);
+    hunter.stamina = clamp(hunter.stamina - dt * 0.1, 0, 1);
+    if (d < 30 && hunter.stamina > 0.12) {
+      W.owner = hunter;
+      W.controlled = hunter;
+      W.lastTouchTeam = 0;
+      W.momentum = clamp(W.momentum + 0.09, 0.05, 0.95);
+      say("Pressing trap springs shut — Solmar win it high up the pitch!");
+      cue("tackle");
+      W.crowdExcitement = Math.min(1, W.crowdExcitement + 0.3);
     }
   });
+  return anyInRange;
+}
+
+// A controlled tackle: lunge at the carrier when close. Mistime it and
+// you are beaten; time it and the crowd roars.
+export function attemptTackle() {
+  const tackler = W.controlled;
+  if (!tackler || !W.owner || W.owner.team === 0) return;
+  const d = Math.hypot(tackler.x - W.owner.x, tackler.y - W.owner.y);
+  tackler.kickAnim = 1;
+  if (d < 44) {
+    W.owner = tackler;
+    W.lastTouchTeam = 0;
+    W.momentum = clamp(W.momentum + 0.07, 0.05, 0.95);
+    say("Crunching tackle! The Curva end loves that.");
+    cue("tackle");
+    W.crowdExcitement = Math.min(1, W.crowdExcitement + 0.35);
+  } else {
+    tackler.stamina = clamp(tackler.stamina - 0.12, 0, 1);
+    say("He dives in and misses — Luna City break away!");
+  }
 }
