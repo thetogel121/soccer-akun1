@@ -1,77 +1,42 @@
-// Synthesised WebAudio sound: boot thumps, post pings, referee whistles
-// and a crowd roar built from filtered noise. No audio files, no network.
-
-let ctx = null;
-let master = null;
-
-function ensureAudio() {
-  if (ctx) {
-    if (ctx.state === "suspended") ctx.resume();
+// Procedural WebAudio: rain hiss, crowd swell, whistle, kicks and the post clang.
+export function createAudio() {
+  let ctx = null, crowdGain = null;
+  function ensure() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return true; }
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return false; }
+    const len = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const white = Math.random() * 2 - 1; last = (last + 0.03 * white) / 1.03; data[i] = last * 3.2; }
+    const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+    const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 900;
+    crowdGain = ctx.createGain(); crowdGain.gain.value = 0.05;
+    src.connect(filter).connect(crowdGain).connect(ctx.destination); src.start();
     return true;
   }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return false;
-  ctx = new AC();
-  master = ctx.createGain();
-  master.gain.value = 0.5;
-  master.connect(ctx.destination);
-  return true;
-}
-
-function tone(freq, dur, type, gain, slideTo) {
-  if (!ensureAudio()) return;
-  const osc = ctx.createOscillator();
-  const amp = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, ctx.currentTime);
-  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
-  amp.gain.setValueAtTime(gain, ctx.currentTime);
-  amp.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-  osc.connect(amp).connect(master);
-  osc.start();
-  osc.stop(ctx.currentTime + dur);
-}
-
-function noiseBurst(dur, gain, filterFreq) {
-  if (!ensureAudio()) return;
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  const filter = ctx.createBiquadFilter();
-  filter.type = "bandpass";
-  filter.frequency.value = filterFreq;
-  const amp = ctx.createGain();
-  amp.gain.setValueAtTime(gain, ctx.currentTime);
-  amp.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-  source.connect(filter).connect(amp).connect(master);
-  source.start();
-}
-
-export function playCue(name) {
-  switch (name) {
-    case "pass": tone(150, 0.09, "sine", 0.35, 80); break;
-    case "through": tone(190, 0.12, "sine", 0.4, 95); break;
-    case "shot": tone(110, 0.22, "sine", 0.65, 55); noiseBurst(0.18, 0.25, 900); break;
-    case "post": tone(1240, 0.5, "triangle", 0.3, 1180); break;
-    case "block": tone(95, 0.14, "square", 0.22, 60); break;
-    case "tackle": noiseBurst(0.16, 0.4, 500); tone(80, 0.16, "sine", 0.4, 45); break;
-    case "catch": tone(220, 0.1, "sine", 0.3, 160); break;
-    case "whistle":
-      tone(2350, 0.16, "square", 0.12, 2400);
-      setTimeout(() => tone(2350, 0.22, "square", 0.12, 2400), 190);
-      break;
-    case "goal":
-      noiseBurst(1.6, 0.85, 1100);
-      tone(523, 0.35, "triangle", 0.3);
-      setTimeout(() => tone(659, 0.35, "triangle", 0.3), 160);
-      setTimeout(() => tone(784, 0.6, "triangle", 0.35), 330);
-      break;
-    default: break;
+  function tone(freq, dur, type = 'sine', gain = 0.12, slideTo = null) {
+    if (!ensure()) return;
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+    g.gain.setValueAtTime(gain, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    osc.connect(g).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + dur);
   }
-}
-
-export function unlockAudio() {
-  ensureAudio();
+  return {
+    unlock() { ensure(); },
+    setCrowd(level) { if (crowdGain) crowdGain.gain.value = 0.035 + level * 0.09; },
+    whistle(times = 1) { for (let i = 0; i < times; i++) setTimeout(() => tone(2350, 0.22, 'square', 0.045, 2100), i * 300); },
+    kick(power = 0.5) { tone(120 + power * 60, 0.14, 'sine', 0.16, 55); },
+    thud() { tone(85, 0.18, 'sine', 0.18, 45); },
+    clang() { tone(1180, 0.5, 'triangle', 0.12, 940); tone(1760, 0.34, 'triangle', 0.07, 1500); },
+    roar(level = 0.7) {
+      if (!ensure()) return;
+      crowdGain.gain.cancelScheduledValues(ctx.currentTime);
+      crowdGain.gain.setValueAtTime(0.05 + level * 0.16, ctx.currentTime);
+      crowdGain.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 2.6);
+      for (let i = 0; i < 5; i++) setTimeout(() => tone(520 + Math.random() * 380, 0.5, 'sawtooth', 0.018, 700), i * 130);
+    },
+  };
 }

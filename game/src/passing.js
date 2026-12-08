@@ -1,67 +1,49 @@
-// Passing: short passes that travel to a team-mate's feet, and through
-// balls threaded into space ahead of a runner. Completed passes build
-// momentum, which makes the next through ball sharper — forming attacks
-// beats chasing the ball.
+// Passing: pick the teammate the aim favours, lead the run, through balls into space.
+import { TEAMS, clamp, dist } from './config.js';
+import { strikeBall } from './ball.js';
+import { setPose } from './players.js';
+import { offsideLineX, setMessage } from './world.js';
 
-import { PASS_SPEED, THROUGH_SPEED, PITCH_W, clamp, angleTo, dist } from "./config.js";
-import { W, say, cue } from "./world.js";
-import { strikeBall } from "./ball.js";
-
-function bestTeamMate(passer, aimAngle, through) {
-  let best = null;
-  let bestScore = -Infinity;
-  for (const p of W.players) {
-    if (p.team !== passer.team || p === passer || p.role === "keeper") continue;
-    const angle = angleTo(passer.x, passer.y, p.x, p.y);
-    let diff = Math.abs(angle - aimAngle);
-    if (diff > Math.PI) diff = Math.PI * 2 - diff;
-    const forward = (p.x - passer.x) * (passer.team === 0 ? 1 : -1);
-    const score = -diff * 2.4 + forward / 420 - dist(passer.x, passer.y, p.x, p.y) / 900
-      + (through && p.role === "forward" ? 0.7 : 0);
-    if (score > bestScore) { bestScore = score; best = p; }
+export function choosePassTarget(state, passer, aimX, aimY, through = false) {
+  const dir = TEAMS[passer.team].dir;
+  let best = null, bestScore = -Infinity;
+  for (const mate of state.players) {
+    if (mate.team !== passer.team || mate === passer || mate.role === 'GK') continue;
+    const dx = mate.x - passer.x, dy = mate.y - passer.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const aimDot = (dx * aimX + dy * aimY) / d;
+    const forward = (dx * dir) / d;
+    const laneBlocked = state.players.some((opp) => opp.team !== passer.team &&
+      dist(opp.x, opp.y, passer.x + dx * 0.5, passer.y + dy * 0.5) < 34);
+    let score = aimDot * 2.2 + forward * (through ? 1.5 : 0.7) - d / 900 - (laneBlocked ? 0.8 : 0);
+    if (through && mate.role !== 'ST' && mate.role !== 'RW' && mate.role !== 'LW') score -= 0.5;
+    if (score > bestScore) { bestScore = score; best = mate; }
   }
   return best;
 }
-
-export function playPass(passer, aimAngle) {
-  const mate = bestTeamMate(passer, aimAngle, false);
-  if (!mate) return;
-  const lead = 0.32;
-  const tx = mate.x + mate.vx * lead;
-  const ty = mate.y + mate.vy * lead;
-  const angle = angleTo(passer.x, passer.y, tx, ty);
-  const speed = clamp(dist(passer.x, passer.y, tx, ty) * 2.5, 330, PASS_SPEED + 140);
-  passer.kickAnim = 1;
-  W.ball.passTarget = mate;
-  W.lastTouchTeam = passer.team;
-  W.stats.passes[passer.team] += 1;
-  strikeBall(W.ball.x, W.ball.y, angle, speed, 26, 0);
-  cue("pass");
-  if (passer.team === 0) {
-    W.momentum = clamp(W.momentum + 0.035, 0.05, 0.95);
-    W.controlled = mate;
-  }
+export function playPass(state, passer, aimX, aimY, through = false, targetOverride = null) {
+  const target = targetOverride || choosePassTarget(state, passer, aimX, aimY, through);
+  if (!target) return false;
+  const dir = TEAMS[passer.team].dir;
+  const lead = through ? 95 : 26;
+  const tx = target.x + dir * lead + target.vx * 0.35;
+  const ty = target.y + target.vy * 0.35;
+  const d = Math.max(30, dist(passer.x, passer.y, tx, ty));
+  const speed = clamp(d * 2.6, 260, through ? 640 : 560);
+  state.ball.passFromX = passer.x; state.ball.passTeam = passer.team;
+  state.ball.intended = target; state.ball.shotBy = -1;
+  strikeBall(state, passer, ((tx - passer.x) / d) * speed, ((ty - passer.y) / d) * speed, through ? 40 : 0);
+  setPose(passer, 'kick', 0.4);
+  state.stats.passes[passer.team]++;
+  state.passLines = [[passer.x, passer.y, tx, ty]];
+  if (through) setMessage(state, 'Through ball — ' + target.role + ' is in behind!', 2.2);
+  return true;
 }
-
-export function playThroughBall(passer, aimAngle) {
-  const mate = bestTeamMate(passer, aimAngle, true);
-  if (!mate) return;
-  const dir = passer.team === 0 ? 1 : -1;
-  const sharpness = passer.team === 0 ? 0.75 + W.momentum * 0.55 : 1;
-  const tx = clamp(mate.x + dir * 150 * sharpness, 40, PITCH_W - 40);
-  const ty = mate.y + (mate.y < 270 ? -34 : 34);
-  const angle = angleTo(passer.x, passer.y, tx, ty);
-  passer.kickAnim = 1;
-  mate.targetX = tx;
-  mate.targetY = ty;
-  W.ball.passTarget = mate;
-  W.lastTouchTeam = passer.team;
-  W.stats.passes[passer.team] += 1;
-  strikeBall(W.ball.x, W.ball.y, angle, THROUGH_SPEED, 12, 0);
-  cue("through");
-  say(passer.team === 0
-    ? "Through ball! The striker races clear — the derby is alive!"
-    : "Luna City slice it through the middle!");
-  W.crowdExcitement = Math.min(1, W.crowdExcitement + 0.25);
-  if (passer.team === 0) W.controlled = mate;
+// A receiver beyond the second-last defender when the pass was struck is offside.
+export function checkOffsideOnReceive(state, receiver) {
+  const dir = TEAMS[receiver.team].dir;
+  const line = offsideLineX(state, dir);
+  const beyond = dir > 0 ? receiver.x > line + 6 : receiver.x < line - 6;
+  const inOwnHalf = dir > 0 ? state.ball.passFromX < 640 : state.ball.passFromX > 640;
+  return beyond && !inOwnHalf && state.ball.passTeam === receiver.team;
 }

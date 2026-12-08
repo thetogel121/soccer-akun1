@@ -1,43 +1,32 @@
-// Shooting: hold to charge power, release to strike a rising shot that
-// bends with Magnus curve toward the far corner. The keeper reads the
-// flight and dives; placement and curve beat raw power.
+// Shooting: charged strikes that rise and curl, aimed at the far corner.
+import { PITCH, TEAMS, clamp, dist } from './config.js';
+import { strikeBall } from './ball.js';
+import { setPose } from './players.js';
+import { setMessage } from './world.js';
 
-import { PITCH_W, PITCH_H, GOAL_HALF, SHOT_SPEED, MAGNUS_BEND, clamp, angleTo } from "./config.js";
-import { W, say, cue } from "./world.js";
-import { strikeBall } from "./ball.js";
-
-export function chargeShot(dt) {
-  W.shotCharge = clamp(W.shotCharge + dt * 1.35, 0, 1);
+export function goalMouthX(team) {
+  return TEAMS[team].dir > 0 ? PITCH.x + PITCH.w : PITCH.x;
 }
-
-export function releaseShot(shooter, aimY) {
-  const dir = shooter.team === 0 ? 1 : -1;
-  const goalX = shooter.team === 0 ? PITCH_W : 0;
-  const centreY = PITCH_H / 2;
-  // Aim at the far corner from the shooter, bent back in by the curve.
-  const corner = aimY !== undefined
-    ? clamp(aimY, centreY - GOAL_HALF + 14, centreY + GOAL_HALF - 14)
-    : centreY + (shooter.y < centreY ? GOAL_HALF - 22 : -GOAL_HALF + 22);
-  const power = 0.45 + W.shotCharge * 0.75;
-  const angle = angleTo(shooter.x, shooter.y, goalX + dir * 30, corner);
-  const spin = (corner < centreY ? 1 : -1) * MAGNUS_BEND * (0.55 + W.shotCharge * 0.7) * dir;
-  shooter.kickAnim = 1;
-  W.ball.shotBy = shooter.team;
-  W.ball.passTarget = null;
-  W.lastTouchTeam = shooter.team;
-  W.stats.shots[shooter.team] += 1;
-  W.shotMap.push({ x: shooter.x, y: shooter.y, team: shooter.team, goal: false });
-  strikeBall(W.ball.x, W.ball.y, angle, SHOT_SPEED * power, 150 + W.shotCharge * 190, spin);
-  W.shotCharge = 0;
-  cue("shot");
-  say(shooter.team === 0
-    ? "He bends it with the outside of the boot — curving, rising…"
-    : "Luna City let fly from distance!");
-  W.crowdExcitement = Math.min(1, W.crowdExcitement + 0.3);
+export function shootAtGoal(state, shooter, charge = 0.65, aimLift = 0) {
+  const gx = goalMouthX(shooter.team);
+  const centreY = PITCH.y + PITCH.h / 2;
+  const corner = shooter.y < centreY ? centreY + 42 : centreY - 42; // far corner
+  const ty = corner + aimLift * 30;
+  const d = Math.max(60, dist(shooter.x, shooter.y, gx, ty));
+  const speed = 560 + charge * 520;
+  state.ball.intended = null; state.ball.shotBy = shooter.team;
+  strikeBall(state, shooter, ((gx - shooter.x) / d) * speed, ((ty - shooter.y) / d) * speed, 90 + charge * 260);
+  state.ball.spin = (shooter.y < centreY ? -1 : 1) * (1.2 + charge);
+  setPose(shooter, 'kick', 0.6);
+  state.stats.shots[shooter.team]++;
+  state.shotMap.push([(shooter.x - PITCH.x) / PITCH.w, (shooter.y - PITCH.y) / PITCH.h, shooter.team]);
+  if (state.shotMap.length > 28) state.shotMap.shift();
+  state.momentum = clamp(state.momentum + (shooter.team === 0 ? 0.18 : -0.18), -1, 1);
+  if (d < 330) setMessage(state, 'Shot rising toward the far corner!', 2.4);
 }
-
-// AI shooters fire without charging when the angle opens up.
-export function aiShoot(shooter) {
-  W.shotCharge = 0.55 + Math.random() * 0.35;
-  releaseShot(shooter);
+export function shotOnTarget(ball, team) {
+  const gx = goalMouthX(team);
+  const centreY = PITCH.y + PITCH.h / 2;
+  const nearLine = Math.abs(ball.x - gx) < 130;
+  return nearLine && Math.abs(ball.y - centreY) < 58 && ball.z < 78;
 }
