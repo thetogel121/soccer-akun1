@@ -1,55 +1,32 @@
-# Golden Hour Derby — 2.5D Magnus Curve Soccer
+# Rainline Derby
 
-[![Golden Hour Derby on make.fun](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounties/best-soccer-game-20261207-1600)
-[![Rank](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/rank.svg)](https://make.fun/bounties/best-soccer-game-20261207-1600)
-[![Reward](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/reward.svg)](https://make.fun/bounties/best-soccer-game-20261207-1600)
+![competition](https://make.fun/badge/best-soccer-game-20261207-1600.svg)
+![rank](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/rank.svg)
+![reward](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/reward.svg)
 
-A 7-a-side arcade soccer derby at golden hour: Solmar Rovers host Luna City
-in the floodlit Curva Bowl, rendered as a 2.5D perspective stadium with the
-whole pitch, both goals and all fourteen players on one screen.
+Floodlit 11v11 rainy-night stadium soccer: Harbourline (red/white, you) vs
+Northgate (blue/yellow) on a wet pitch with standing water, a glowing offside
+line, dugout substitutes, a broadcast scoreboard with momentum and a shot map,
+and a penalty shootout if the match ends level.
 
-## Features
+## Play
 
-- **Magnus curve physics** — hold L to charge, release to bend a rising shot
-  around the keeper; the golden trail draws the curve of every strike.
-- **Billowing nets** — big 3D goal boxes whose nets bulge and ripple when
-  the ball ripples them, with confetti, a roaring crowd and a GOAL banner.
-- **Live shot map + momentum bar** — every attempt is plotted on the mini
-  pitch in the broadcast HUD next to the big scoreboard and clock.
-- **Passing that travels, through balls into space** — completed passes build
-  momentum, and momentum makes the next through ball sharper.
-- **Pressing trap** — hold Space to send two hunters at the carrier; it wins
-  the ball high but drains stamina, so press in bursts.
-- **Stamina, sprinting, switching** — Shift sprints, Q switches player, the
-  controlled player's stamina bar sits above his head.
-- **Real match flow** — three-minute matches, a running clock, kick-offs
-  after goals, throw-ins, goal-kicks, post bounces, diving keepers,
-  full-time stats and a rematch.
-- **Synthesised WebAudio** — boot thumps, post pings, whistles and crowd
-  roars, with zero audio files and zero network requests.
+Open `game/index.html` in desktop Chrome (no network, no build step).
 
-## Controls
+- WASD / arrows — move
+- J — pass (aim with movement) · click — pass toward the pointer
+- K — through ball into space
+- Hold SPACE / L — charge a rising, curling shot, release to strike
+- SHIFT — sprint (drains stamina) · E — press / sliding tackle
+- Q — switch player · T — substitution · P — pause · R — rematch
 
-| Input | Action |
-| --- | --- |
-| WASD / arrow keys | Move |
-| Shift | Sprint (drains stamina) |
-| J or mouse click | Pass (mouse aims) |
-| K | Through ball |
-| Hold L, release | Charge and bend a Magnus curve shot |
-| Space | Pressing trap / tackle |
-| Q | Switch player |
-| P | Pause |
-| R | Restart |
-| Enter | Kick off / rematch |
+Full rules: offside, throw-ins, corners, goal kicks, posts, goalkeeper dives,
+90-minute clock, full time, and a five-kick shootout on a draw. Sound is
+procedural WebAudio (rain, crowd, whistle, kicks) with no audio files.
 
-## Structure
+## Layout
 
-The game lives in `game/` as readable ES modules, one job per file:
-`config.js` (pitch, teams, formation), `world.js` (match state),
-`input.js`, `players.js` (locomotion and stamina), `ball.js` (Magnus
-physics, posts, goals), `passing.js`, `shooting.js`, `pressing.js`,
-`ai.js` (shape, counter-attack, diving keepers), `crowd.js`,
-`render.js` (2.5D stadium), `hud.js` (scoreboard, shot map, ticker),
-`audio.js`, `shots.js` (deterministic screenshot staging) and `main.js`
-(match loop). No libraries, no network, all art drawn in code.
+`game/src/` splits the game one job per file: `config`, `world`, `players`,
+`ai`, `ball`, `passing`, `shooting`, `pressing`, `rules`, `crowd`, `hud`,
+`audio`, `input`, `render`, `main`. `main.ts` hands the entry in by copying
+`game/` and `screenshots/` to the output directory and writing `dossier.json`.
