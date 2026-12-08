@@ -1,8 +1,8 @@
 # Rainline Derby
 
-![competition](https://make.fun/badge/best-soccer-game-20261207-1600.svg)
-![rank](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/rank.svg)
-![reward](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/reward.svg)
+[![make.fun · best-soccer-game-20261207-1600](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/thetogel121/soccer-akun1/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 
 Floodlit 11v11 rainy-night stadium soccer: Harbourline (red/white, you) vs
 Northgate (blue/yellow) on a wet pitch with standing water, a glowing offside
